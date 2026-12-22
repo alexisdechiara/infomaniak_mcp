@@ -1,118 +1,25 @@
-# CLAUDE.md - Infomaniak MCP Server
+# Infomaniak MCP Server
 
-This file provides guidance to Claude Code when working with this codebase.
+MCP server for the Infomaniak API (domains, DNS, mail, hosting, kDrive, Swiss Backup, VPS, invoicing) and for kChat.
 
-## Project Overview
+## Where things are
 
-This is an MCP (Model Context Protocol) server that provides tools for interacting with the Infomaniak API. It allows AI assistants to manage Infomaniak services including domains, DNS, email, web hosting, kDrive, Swiss Backup, VPS, dedicated servers, SSL certificates, and invoicing.
+- `src/index.ts` reads the environment and starts a transport: `src/transports/stdio.ts` (default) or `src/transports/http.ts` (`MCP_TRANSPORT=http`).
+- `src/server.ts` holds the tool definitions and their handlers.
+- `src/infomaniak-client.ts` and `src/kchat-client.ts` call the APIs. `src/schemas.ts` holds the Zod schemas of the tool inputs.
 
-## Tech Stack
+## Adding a tool
 
-- **Language**: TypeScript (ES2022)
-- **Module System**: Node16 ESM
-- **Runtime**: Node.js >= 18
-- **Key Dependencies**:
-  - `@modelcontextprotocol/sdk` - MCP server SDK
-  - `zod` - Schema validation
-- **Build Output**: `./build/`
+1. Its definition in `src/server.ts`, with a name starting with `infomaniak_`.
+2. Its Zod schema in `src/schemas.ts`, and its case in the `switch` of `src/server.ts`.
+3. A typed method on the client, returning `ApiResponse<T>`.
+4. A test for the schema and for the client method (`src/*.test.ts`, mocked `fetch`).
 
-## Project Structure
+## Good to know
 
-```
-src/
-├── index.ts              # MCP server entry point, tool definitions and handlers
-└── infomaniak-client.ts  # Infomaniak API client with typed methods
-```
+- `INFOMANIAK_API_TOKEN` is required to start. kChat tools need `KCHAT_HOST` and `KCHAT_TOKEN`.
+- Infomaniak allows 60 requests a minute (429 beyond). A 403 means the token lacks a scope.
+- The API version is in the path: `/1/`, or `/2/` for kDrive.
+- Many tools change or delete real services: try them with mocked tests, not with a real token.
 
-## Build and Run Commands
-
-```bash
-npm install          # Install dependencies
-npm run build        # Compile TypeScript to build/
-npm run dev          # Watch mode for development
-npm start            # Run the built server
-npm test             # Run unit tests
-npm run test:watch   # Run tests in watch mode
-npm run test:coverage # Run tests with coverage report
-npm run typecheck    # Type check without emitting
-npm run inspector    # Test with MCP Inspector (requires INFOMANIAK_API_TOKEN env var)
-```
-
-## Architecture
-
-### MCP Server (`src/index.ts`)
-- Defines 50+ tools organized by service category (domains, mail, hosting, etc.)
-- Uses stdio transport for communication
-- Requires `INFOMANIAK_API_TOKEN` environment variable
-- Each tool maps to one or more `InfomaniakClient` methods
-
-### API Client (`src/infomaniak-client.ts`)
-- Base URL: `https://api.infomaniak.com`
-- Authentication: OAuth 2.0 Bearer Token
-- Rate Limit: 60 requests/minute
-- Typed interfaces for all API responses
-
-### Validation (`src/schemas.ts`)
-- Zod schemas for all tool inputs
-- `validate()` helper function for runtime validation
-- Provides clear error messages with field paths
-
-### Tests (`src/*.test.ts`)
-- Unit tests for `InfomaniakClient` with mocked fetch
-- Validation schema tests for all input types
-- Uses Vitest framework
-
-## Tool Categories
-
-1. **Profile & Account**: ping, profile, accounts, products
-2. **Domains**: list domains, get domain details
-3. **DNS**: full CRUD for DNS records (A, AAAA, CNAME, MX, TXT, NS, SRV, CAA)
-4. **Mail Services**: manage mailboxes and aliases
-5. **Web Hosting**: sites, PHP versions, databases
-6. **kDrive**: list and get kDrive details
-7. **Swiss Backup**: backup products and slots
-8. **VPS**: list, get, reboot, shutdown, boot
-9. **Dedicated Servers**: list, get, reboot
-10. **SSL Certificates**: list and get certificates
-11. **Invoicing**: list and get invoices
-12. **Generic API**: custom API calls for advanced operations
-
-## Development Guidelines
-
-### Adding a New Tool
-
-1. Add tool definition to the `tools` array in `src/index.ts` with:
-   - `name`: Prefixed with `infomaniak_`
-   - `description`: Clear description of what it does
-   - `inputSchema`: JSON Schema for parameters
-
-2. Add the handler in the `switch` statement in `CallToolRequestSchema` handler
-
-3. If needed, add corresponding method to `InfomaniakClient` class with proper TypeScript types
-
-### API Endpoint Patterns
-
-- API version is in the path: `/1/` (v1) or `/2/` (v2 for kDrive)
-- Account-scoped endpoints: `/1/account/{account_id}/...`
-- Service-specific: `/1/domain/`, `/1/mail/`, `/1/web/`, etc.
-
-### Type Safety
-
-- All API responses use the `ApiResponse<T>` wrapper type
-- Create specific interfaces for response data types
-- Use `unknown` for endpoints where response structure isn't fully typed
-
-## Testing
-
-Use the MCP Inspector for testing:
-
-```bash
-INFOMANIAK_API_TOKEN=your-token npm run inspector
-```
-
-## Common Issues
-
-- **401 errors**: Invalid or expired API token
-- **403 errors**: Token missing required scope
-- **429 errors**: Rate limit exceeded (60 req/min)
-- Build errors: Ensure `npm install` was run and TypeScript is installed
+Before committing: `npm run typecheck`, `npm test`, `npm run build`. `npm run inspector` opens the MCP Inspector (needs the token).
